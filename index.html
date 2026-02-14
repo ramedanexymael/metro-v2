@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Métro Ga-Tortien - Simulateur</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap');
+        
+        :root {
+            --metro-blue: #0033cc;
+            --metro-gold: #ffd700;
+        }
+
+        body { 
+            background-color: #050505; 
+            color: white; 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+        }
+
+        .screen-title { font-family: 'Orbitron', sans-serif; }
+
+        /* Animation du train qui roule */
+        @keyframes tunnel-move {
+            0% { background-position: 0% 0%; }
+            100% { background-position: 0% 100%; }
+        }
+
+        .tunnel-effect {
+            background: repeating-linear-gradient(to bottom, #111, #111 10px, #222 10px, #222 20px);
+            background-size: 100% 200%;
+            animation: tunnel-move 0.5s linear infinite;
+        }
+
+        .station-card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .station-card:active { transform: scale(0.95); }
+
+        .led-text {
+            color: #ff3300;
+            text-shadow: 0 0 5px #ff3300;
+            font-family: 'Courier New', Courier, monospace;
+        }
+    </style>
+</head>
+<body class="flex flex-col h-screen">
+
+    <!-- ÉCRAN DE TRANSITION (DANS LE TRAIN) -->
+    <div id="transit-screen" class="fixed inset-0 z-[5000] hidden flex flex-col items-center justify-center bg-black">
+        <div class="w-full h-1/2 tunnel-effect opacity-30 absolute inset-0"></div>
+        <div class="z-10 text-center">
+            <div class="text-6xl mb-4 animate-bounce">🚇</div>
+            <h2 class="text-3xl font-black italic screen-title italic">PROCHAIN ARRÊT :</h2>
+            <div class="bg-zinc-900 border-2 border-orange-600 p-4 mt-4 rounded-lg">
+                <p id="next-stop-name" class="text-4xl font-bold led-text uppercase tracking-widest">STATION...</p>
+            </div>
+            <p class="mt-8 text-zinc-500 animate-pulse">Veuillez ne pas oublier vos carapaces...</p>
+        </div>
+    </div>
+
+    <!-- UI PRINCIPALE -->
+    <div id="main-ui" class="flex flex-col h-full">
+        
+        <!-- HEADER / INFOS STATION -->
+        <header class="p-4 bg-zinc-900 border-b-4 border-blue-600 flex justify-between items-center">
+            <div>
+                <p class="text-[10px] font-bold text-blue-400 uppercase tracking-tighter">Réseau Ga-Tortien</p>
+                <h1 id="current-location" class="text-2xl font-black screen-title">STATION CENTRALE</h1>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="toggleMap()" class="w-12 h-12 bg-blue-700 rounded-xl flex items-center justify-center shadow-lg active:scale-90">
+                    <i class="fas fa-map-marked-alt text-xl"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- ZONE DE JEU (LA STATION OU LE LIEU) -->
+        <main class="flex-1 relative overflow-hidden flex flex-col items-center justify-center p-6">
+            
+            <!-- Visuel du lieu actuel -->
+            <div id="location-view" class="w-full max-w-md aspect-square bg-zinc-800 rounded-[40px] shadow-2xl overflow-hidden relative border-4 border-zinc-700">
+                <img id="bg-image" src="https://images.unsplash.com/photo-1551641506-ee5bf4cb45f1?w=800" class="w-full h-full object-cover opacity-60">
+                <div class="absolute inset-0 bg-gradient-to-t from-black via-transparent to-transparent"></div>
+                
+                <div class="absolute bottom-8 left-0 right-0 text-center p-4">
+                    <p id="location-description" class="text-sm italic text-zinc-300">Bienvenue dans le réseau souterrain de l'escouade.</p>
+                </div>
+
+                <!-- Sprite de Tortue présente -->
+                <div id="turtle-sprite" class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-9xl">
+                    🐢
+                </div>
+            </div>
+
+            <!-- BOUTONS D'ACTION -->
+            <div class="mt-8 w-full max-w-md flex flex-col gap-3">
+                <button id="btn-action" onclick="handleAction()" class="bg-white text-black py-4 rounded-2xl font-black text-lg shadow-xl active:scale-95 transition-all">
+                    PRENDRE LE MÉTRO
+                </button>
+                <button id="btn-exit" onclick="handleExit()" class="bg-zinc-800 text-white py-4 rounded-2xl font-bold border border-zinc-700 active:scale-95">
+                    SORTIR VERS LA SURFACE
+                </button>
+            </div>
+        </main>
+
+    </div>
+
+    <!-- MODAL DU PLAN DU MÉTRO -->
+    <div id="map-modal" class="fixed inset-0 bg-black/95 z-[4000] hidden flex flex-col p-6">
+        <div class="flex justify-between items-center mb-6">
+            <h2 class="text-3xl font-black screen-title text-blue-500">PLAN DU RÉSEAU</h2>
+            <button onclick="toggleMap()" class="text-3xl"><i class="fas fa-times"></i></button>
+        </div>
+        
+        <div class="flex-1 relative border-l-4 border-blue-600 ml-4 space-y-8 py-4">
+            <!-- Lignes du plan -->
+            <div onclick="travelTo('villa')" class="relative flex items-center gap-4 group cursor-pointer">
+                <div class="w-6 h-6 bg-blue-600 rounded-full border-4 border-white z-10"></div>
+                <div class="bg-zinc-900 p-4 rounded-2xl flex-1 border border-zinc-800 group-active:bg-blue-900">
+                    <h3 class="font-black text-lg">LA VILLA ACTION</h3>
+                    <p class="text-xs text-zinc-500">Quartier Général de l'Escouade</p>
+                </div>
+            </div>
+
+            <div onclick="travelTo('gym')" class="relative flex items-center gap-4 group cursor-pointer">
+                <div class="w-6 h-6 bg-red-600 rounded-full border-4 border-white z-10"></div>
+                <div class="bg-zinc-900 p-4 rounded-2xl flex-1 border border-zinc-800 group-active:bg-red-900">
+                    <h3 class="font-black text-lg uppercase">MUSCU ZIGGY & NITRO</h3>
+                    <p class="text-xs text-zinc-500">Zone de musculation intensive</p>
+                </div>
+            </div>
+
+            <div onclick="travelTo('stade')" class="relative flex items-center gap-4 group cursor-pointer">
+                <div class="w-6 h-6 bg-yellow-500 rounded-full border-4 border-white z-10"></div>
+                <div class="bg-zinc-900 p-4 rounded-2xl flex-1 border border-zinc-800 group-active:bg-yellow-900">
+                    <h3 class="font-black text-lg">STADE DES BLAGUES</h3>
+                    <p class="text-xs text-zinc-500">Domaine de Ga-Rigolo</p>
+                </div>
+            </div>
+
+            <div onclick="travelTo('labo')" class="relative flex items-center gap-4 group cursor-pointer">
+                <div class="w-6 h-6 bg-emerald-500 rounded-full border-4 border-white z-10"></div>
+                <div class="bg-zinc-900 p-4 rounded-2xl flex-1 border border-zinc-800 group-active:bg-emerald-900">
+                    <h3 class="font-black text-lg">LABO POTIONS</h3>
+                    <p class="text-xs text-zinc-500">Clinique de Ga-Sirop</p>
+                </div>
+            </div>
+        </div>
+        
+        <p class="text-[10px] text-zinc-500 text-center mt-6">Réseau sécurisé par Ga-Zoum & Ga-Pixel</p>
+    </div>
+
+    <script>
+        const stations = {
+            'centrale': {
+                name: "Station Centrale",
+                desc: "Le coeur du réseau souterrain.",
+                turtle: "🫡",
+                bg: "https://images.unsplash.com/photo-1551641506-ee5bf4cb45f1?w=800",
+                type: 'station'
+            },
+            'villa': {
+                name: "Station Villa Action",
+                desc: "L'accès direct au QG de l'escouade.",
+                turtle: "🐢",
+                bg: "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=800",
+                type: 'station',
+                surface: "Villa de l'Escouade"
+            },
+            'gym': {
+                name: "Station Muscu-Nitro",
+                desc: "On entend le bruit des haltères d'ici !",
+                turtle: "🐍",
+                bg: "https://images.unsplash.com/photo-1534438327276-14e5300c3a48?w=800",
+                type: 'station',
+                surface: "Gymnase de Ziggy"
+            },
+            'stade': {
+                name: "Station Rigolo-Stade",
+                desc: "Attention aux peaux de bananes sur le quai.",
+                turtle: "🤡",
+                bg: "https://images.unsplash.com/photo-1521533845262-3864da97f725?w=800",
+                type: 'station',
+                surface: "Stade Ga-Rigolo"
+            },
+            'labo': {
+                name: "Station Clinique Sirop",
+                desc: "Ça sent la potion de régénération.",
+                turtle: "🩹",
+                bg: "https://images.unsplash.com/photo-1516549655169-df83a0774514?w=800",
+                type: 'station',
+                surface: "Labo de Ga-Sirop"
+            }
+        };
+
+        let currentId = 'centrale';
+        let isAtSurface = false;
+
+        function updateUI() {
+            const s = stations[currentId];
+            document.getElementById('current-location').innerText = isAtSurface ? s.surface : s.name.toUpperCase();
+            document.getElementById('location-description').innerText = s.desc;
+            document.getElementById('bg-image').src = s.bg;
+            document.getElementById('turtle-sprite').innerText = s.turtle;
+            
+            const btnAction = document.getElementById('btn-action');
+            const btnExit = document.getElementById('btn-exit');
+
+            if(isAtSurface) {
+                btnAction.innerText = "RETOUR AU QUAI";
+                btnAction.classList.replace('bg-white', 'bg-blue-600');
+                btnAction.classList.add('text-white');
+                btnExit.style.display = 'none';
+            } else {
+                btnAction.innerText = "PRENDRE LE MÉTRO";
+                btnAction.classList.replace('bg-blue-600', 'bg-white');
+                btnAction.classList.remove('text-white');
+                btnExit.style.display = (currentId === 'centrale') ? 'none' : 'block';
+                btnExit.innerText = "SORTIR VERS : " + s.surface;
+            }
+        }
+
+        function handleAction() {
+            if(isAtSurface) {
+                isAtSurface = false;
+                updateUI();
+            } else {
+                toggleMap();
+            }
+        }
+
+        function handleExit() {
+            isAtSurface = true;
+            updateUI();
+        }
+
+        function toggleMap() {
+            const m = document.getElementById('map-modal');
+            m.classList.toggle('hidden');
+        }
+
+        function travelTo(id) {
+            toggleMap();
+            const transit = document.getElementById('transit-screen');
+            const nextStop = document.getElementById('next-stop-name');
+            
+            nextStop.innerText = stations[id].name;
+            transit.classList.remove('hidden');
+
+            setTimeout(() => {
+                currentId = id;
+                isAtSurface = false;
+                updateUI();
+                transit.classList.add('hidden');
+            }, 2500);
+        }
+
+        // Initialisation
+        updateUI();
+    </script>
+</body>
+</html>
